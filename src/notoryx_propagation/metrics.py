@@ -20,13 +20,20 @@ class PropagationMetrics:
         self._admission: Counter[str] = Counter()
         self._delivery: Counter[str] = Counter()
 
+    @staticmethod
+    def _validate_outcome(outcome: str) -> None:
+        if not isinstance(outcome, str) or not outcome.strip():
+            raise ValueError("outcome must be a non-empty string")
+
     def record_admission(self, outcome: str) -> None:
+        self._validate_outcome(outcome)
         if outcome not in self._ADMISSION_OUTCOMES:
             raise ValueError(f"unknown admission outcome: {outcome}")
         with self._lock:
             self._admission[outcome] += 1
 
     def record_delivery(self, outcome: str) -> None:
+        self._validate_outcome(outcome)
         if outcome not in self._DELIVERY_OUTCOMES:
             raise ValueError(f"unknown delivery outcome: {outcome}")
         with self._lock:

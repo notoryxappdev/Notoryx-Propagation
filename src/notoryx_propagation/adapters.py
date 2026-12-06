@@ -1,0 +1,89 @@
+from dataclasses import dataclass
+from typing import Protocol, runtime_checkable
+
+from .models import PropagationEnvelope
+
+
+@dataclass(frozen=True)
+class AdapterCapabilities:
+    """Declared limits and features; values must be supplied by each adapter."""
+
+    max_payload_bytes: int
+    supports_broadcast: bool = False
+    supports_acknowledgements: bool = False
+
+    def __post_init__(self) -> None:
+        if isinstance(self.max_payload_bytes, bool) or not isinstance(
+            self.max_payload_bytes, int
+        ):
+            raise TypeError("max_payload_bytes must be an integer")
+        if self.max_payload_bytes < 0:
+            raise ValueError("max_payload_bytes cannot be negative")
+        if not isinstance(self.supports_broadcast, bool) or not isinstance(
+            self.supports_acknowledgements, bool
+        ):
+            raise TypeError("capability flags must be booleans")
+
+
+@dataclass(frozen=True)
+class SendResult:
+    accepted: bool
+    transport_message_id: str | None = None
+    reason: str | None = None
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.accepted, bool):
+            raise TypeError("accepted must be a boolean")
+        if self.transport_message_id is not None and not self.transport_message_id.strip():
+            raise ValueError("transport_message_id cannot be empty")
+        if self.reason is not None and not self.reason.strip():
+            raise ValueError("reason cannot be empty")
+
+
+@runtime_checkable
+class TransportAdapter(Protocol):
+    """Contract for a protocol-specific transport implementation.
+
+    Implementations must document their own wire format and delivery semantics.
+    Registering an adapter does not imply interoperability or certification.
+    """
+
+    @property
+    def protocol_name(self) -> str: ...
+
+    @property
+    def capabilities(self) -> AdapterCapabilities: ...
+
+    def send(self, envelope: PropagationEnvelope) -> SendResult: ...
+
+
+class AdapterRegistry:
+    """Explicit registry; no protocol is enabled until an adapter is registered."""
+
+    def __init__(self) -> None:
+        self._adapters: dict[str, TransportAdapter] = {}
+
+    def register(self, adapter: TransportAdapter) -> None:
+        name = getattr(adapter, "protocol_name", None)
+        if not isinstance(name, str) or not name.strip():
+            raise ValueError("adapter protocol_name must be a non-empty string")
+        capabilities = getattr(adapter, "capabilities", None)
+        if not isinstance(capabilities, AdapterCapabilities):
+            raise TypeError("adapter capabilities must be AdapterCapabilities")
+        if not callable(getattr(adapter, "send", None)):
+            raise TypeError("adapter must implement send(envelope)")
+        key = name.strip().lower()
+        if key in self._adapters:
+            raise ValueError(f"adapter already registered: {key}")
+        self._adapters[key] = adapter
+
+    def get(self, protocol_name: str) -> TransportAdapter:
+        if not isinstance(protocol_name, str) or not protocol_name.strip():
+            raise ValueError("protocol_name must be a non-empty string")
+        try:
+            return self._adapters[protocol_name.strip().lower()]
+        except KeyError as exc:
+            raise LookupError(f"no adapter registered for {protocol_name}") from exc
+
+    def names(self) -> tuple[str, ...]:
+        return tuple(sorted(self._adapters))

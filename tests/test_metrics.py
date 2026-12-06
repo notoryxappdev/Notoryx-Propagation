@@ -48,6 +48,15 @@ def test_metrics_rejects_unknown_outcomes():
         metrics.record_delivery("mystery")
 
 
+@pytest.mark.parametrize("outcome", ["", "  ", None, 7, [], {}])
+def test_metrics_rejects_invalid_outcome_types_and_empty_values(outcome):
+    metrics = PropagationMetrics()
+    with pytest.raises(ValueError, match="non-empty string"):
+        metrics.record_admission(outcome)
+    with pytest.raises(ValueError, match="non-empty string"):
+        metrics.record_delivery(outcome)
+
+
 def test_metrics_snapshot_is_detached():
     metrics = PropagationMetrics()
     metrics.record_admission("accepted")

@@ -33,8 +33,19 @@ def test_delivery_does_not_retry_or_accept_later_attempts():
     attempt = queue.record(make(), now, "delivered")
     assert attempt.next_attempt_at is None
     assert queue.due(now) == []
-    with pytest.raises(ValueError, match="already been delivered"):
+    with pytest.raises(ValueError, match="terminal outcome: delivered"):
         queue.record(make(), now, "timeout")
+
+
+@pytest.mark.parametrize("outcome", ["failed", "expired"])
+def test_terminal_failure_outcomes_do_not_schedule_or_accept_retries(outcome):
+    envelope = make()
+    queue = RetryQueue()
+    attempt = queue.record(envelope, envelope.created_at, outcome)
+    assert attempt.next_attempt_at is None
+    assert queue.due(envelope.created_at + timedelta(hours=1)) == []
+    with pytest.raises(ValueError, match=f"terminal outcome: {outcome}"):
+        queue.record(envelope, envelope.created_at + timedelta(seconds=1), "timeout")
 
 
 def test_retry_policy_rejects_invalid_configuration():
@@ -42,7 +53,6 @@ def test_retry_policy_rejects_invalid_configuration():
         RetryPolicy(max_attempts=0)
     with pytest.raises(ValueError, match="negative"):
         RetryPolicy(base_delay_seconds=-1)
-
 
 
 def test_retry_is_not_scheduled_after_message_expiry():

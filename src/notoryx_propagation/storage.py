@@ -33,10 +33,14 @@ class SQLiteSeenStore:
         if self._closed:
             raise RuntimeError("seen store is closed")
 
-    def claim(self, message_id: str) -> bool:
-        """Atomically claim an ID; return False when it was already present."""
+    @staticmethod
+    def _validate_message_id(message_id: str) -> None:
         if not isinstance(message_id, str) or not message_id.strip():
             raise ValueError("message_id must be a non-empty string")
+
+    def claim(self, message_id: str) -> bool:
+        """Atomically claim an ID; return False when it was already present."""
+        self._validate_message_id(message_id)
         with self._lock:
             self._ensure_open()
             cursor = self._connection.execute(
@@ -47,6 +51,8 @@ class SQLiteSeenStore:
             return cursor.rowcount == 1
 
     def contains(self, message_id: str) -> bool:
+        """Check for a previously claimed ID using the same input contract."""
+        self._validate_message_id(message_id)
         with self._lock:
             self._ensure_open()
             row = self._connection.execute(

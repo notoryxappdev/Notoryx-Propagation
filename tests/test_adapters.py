@@ -54,3 +54,20 @@ def test_capabilities_validate_payload_limit():
 def test_send_result_rejects_empty_transport_id():
     with pytest.raises(ValueError, match="cannot be empty"):
         SendResult(True, " ")
+
+
+@pytest.mark.parametrize(
+    ("kwargs", "message"),
+    [
+        ({"transport_message_id": 42}, "transport_message_id must be a string"),
+        ({"reason": False}, "reason must be a string"),
+    ],
+)
+def test_send_result_rejects_non_string_optional_fields(kwargs, message):
+    with pytest.raises(TypeError, match=message):
+        SendResult(True, **kwargs)
+
+
+def test_send_result_rejects_non_boolean_acceptance():
+    with pytest.raises(TypeError, match="accepted must be a boolean"):
+        SendResult(1)

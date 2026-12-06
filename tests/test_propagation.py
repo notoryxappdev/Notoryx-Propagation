@@ -59,3 +59,38 @@ def test_concurrent_admission_only_accepts_once():
         )
     assert results.count((True, "accepted")) == 1
     assert results.count((False, "duplicate")) == 39
+
+
+def test_sqlite_seen_store_survives_engine_restart(tmp_path):
+    from notoryx_propagation.storage import SQLiteSeenStore
+
+    database = tmp_path / "seen.sqlite3"
+    envelope = make()
+    with SQLiteSeenStore(database) as store:
+        first_engine = PropagationEngine(seen_store=store)
+        assert first_engine.admit(envelope, envelope.created_at) == (True, "accepted")
+        assert store.count() == 1
+
+    with SQLiteSeenStore(database) as reopened:
+        second_engine = PropagationEngine(seen_store=reopened)
+        assert second_engine.admit(envelope, envelope.created_at) == (False, "duplicate")
+        assert reopened.contains(envelope.message_id)
+
+
+def test_sqlite_seen_store_claim_is_atomic_across_threads(tmp_path):
+    from notoryx_propagation.storage import SQLiteSeenStore
+
+    with SQLiteSeenStore(tmp_path / "concurrent.sqlite3") as store:
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            results = list(pool.map(lambda _: store.claim("same-id"), range(40)))
+        assert results.count(True) == 1
+        assert results.count(False) == 39
+
+
+def test_sqlite_seen_store_rejects_use_after_close(tmp_path):
+    from notoryx_propagation.storage import SQLiteSeenStore
+
+    store = SQLiteSeenStore(tmp_path / "closed.sqlite3")
+    store.close()
+    with pytest.raises(RuntimeError, match="closed"):
+        store.claim("message")

@@ -3,12 +3,14 @@ from datetime import datetime
 from threading import Lock
 
 from .models import PropagationEnvelope
+from .storage import SQLiteSeenStore
 
 
 @dataclass
 class PropagationEngine:
     seen: set[str] = field(default_factory=set)
     max_payload_bytes: int = 165
+    seen_store: SQLiteSeenStore | None = None
     _lock: Lock = field(default_factory=Lock, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -29,12 +31,15 @@ class PropagationEngine:
         if len(envelope.payload) > self.max_payload_bytes:
             return False, "payload-too-large"
 
-        # Membership and insertion are atomic so concurrent ingress handlers
-        # cannot both admit the same message.
-        with self._lock:
-            if envelope.message_id in self.seen:
+        if self.seen_store is not None:
+            if not self.seen_store.claim(envelope.message_id):
                 return False, "duplicate"
-            self.seen.add(envelope.message_id)
+        else:
+            # Membership and insertion are atomic for in-memory deployments.
+            with self._lock:
+                if envelope.message_id in self.seen:
+                    return False, "duplicate"
+                self.seen.add(envelope.message_id)
         return True, "accepted"
 
     def next_hop(self, envelope: PropagationEnvelope) -> PropagationEnvelope:

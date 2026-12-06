@@ -27,16 +27,35 @@ def encode_envelope(envelope: PropagationEnvelope) -> str:
     return json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
 
 
+def _unique_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    document: dict[str, object] = {}
+    for key, value in pairs:
+        if key in document:
+            raise ValueError(f"duplicate JSON field: {key}")
+        document[key] = value
+    return document
+
+
 def decode_envelope(serialized: str) -> PropagationEnvelope:
     """Decode supported schema versions; malformed input raises ValueError."""
     if not isinstance(serialized, str):
         raise TypeError("serialized envelope must be a string")
     try:
-        document = json.loads(serialized)
+        document = json.loads(serialized, object_pairs_hook=_unique_object)
         if not isinstance(document, dict):
             raise ValueError("envelope document must be a JSON object")
+        expected_fields = {
+            "schema_version", "message_id", "origin", "destination",
+            "payload_b64", "created_at", "expires_at", "hop_limit", "protocol",
+        }
+        missing = expected_fields - document.keys()
+        unknown = document.keys() - expected_fields
+        if missing:
+            raise ValueError(f"missing envelope fields: {', '.join(sorted(missing))}")
+        if unknown:
+            raise ValueError(f"unknown envelope fields: {', '.join(sorted(unknown))}")
         version = document.get("schema_version")
-        if isinstance(version, bool) or version != SCHEMA_VERSION:
+        if type(version) is not int or version != SCHEMA_VERSION:
             raise ValueError(f"unsupported envelope schema version: {version!r}")
         payload_text = document["payload_b64"]
         if not isinstance(payload_text, str):

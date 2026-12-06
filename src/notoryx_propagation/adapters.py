@@ -34,10 +34,16 @@ class SendResult:
     def __post_init__(self) -> None:
         if not isinstance(self.accepted, bool):
             raise TypeError("accepted must be a boolean")
-        if self.transport_message_id is not None and not self.transport_message_id.strip():
-            raise ValueError("transport_message_id cannot be empty")
-        if self.reason is not None and not self.reason.strip():
-            raise ValueError("reason cannot be empty")
+        if self.transport_message_id is not None:
+            if not isinstance(self.transport_message_id, str):
+                raise TypeError("transport_message_id must be a string or None")
+            if not self.transport_message_id.strip():
+                raise ValueError("transport_message_id cannot be empty")
+        if self.reason is not None:
+            if not isinstance(self.reason, str):
+                raise TypeError("reason must be a string or None")
+            if not self.reason.strip():
+                raise ValueError("reason cannot be empty")
 
 
 @runtime_checkable

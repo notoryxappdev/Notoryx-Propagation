@@ -2,6 +2,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from threading import Lock
 
+from .metrics import PropagationMetrics
 from .models import PropagationEnvelope
 from .storage import SQLiteSeenStore
 
@@ -11,6 +12,7 @@ class PropagationEngine:
     seen: set[str] = field(default_factory=set)
     max_payload_bytes: int = 165
     seen_store: SQLiteSeenStore | None = None
+    metrics: PropagationMetrics | None = None
     _lock: Lock = field(default_factory=Lock, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -20,27 +22,36 @@ class PropagationEngine:
             raise TypeError("max_payload_bytes must be an integer")
         if self.max_payload_bytes < 0:
             raise ValueError("max_payload_bytes cannot be negative")
+        if self.metrics is not None and not isinstance(
+            self.metrics, PropagationMetrics
+        ):
+            raise TypeError("metrics must be a PropagationMetrics instance or None")
+
+    def _result(self, accepted: bool, reason: str) -> tuple[bool, str]:
+        if self.metrics is not None:
+            self.metrics.record_admission(reason)
+        return accepted, reason
 
     def admit(self, envelope: PropagationEnvelope, now: datetime) -> tuple[bool, str]:
         if not isinstance(envelope, PropagationEnvelope):
-            return False, "invalid-envelope"
+            return self._result(False, "invalid-envelope")
         if envelope.expired(now):
-            return False, "expired"
+            return self._result(False, "expired")
         if envelope.hop_limit <= 0:
-            return False, "hop-budget-exhausted"
+            return self._result(False, "hop-budget-exhausted")
         if len(envelope.payload) > self.max_payload_bytes:
-            return False, "payload-too-large"
+            return self._result(False, "payload-too-large")
 
         if self.seen_store is not None:
             if not self.seen_store.claim(envelope.message_id):
-                return False, "duplicate"
+                return self._result(False, "duplicate")
         else:
             # Membership and insertion are atomic for in-memory deployments.
             with self._lock:
                 if envelope.message_id in self.seen:
-                    return False, "duplicate"
+                    return self._result(False, "duplicate")
                 self.seen.add(envelope.message_id)
-        return True, "accepted"
+        return self._result(True, "accepted")
 
     def next_hop(self, envelope: PropagationEnvelope) -> PropagationEnvelope:
         if not isinstance(envelope, PropagationEnvelope):

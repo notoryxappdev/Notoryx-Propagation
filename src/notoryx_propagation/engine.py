@@ -1,27 +1,45 @@
 from dataclasses import dataclass, field
 from datetime import datetime
+from threading import Lock
+
 from .models import PropagationEnvelope
+
 
 @dataclass
 class PropagationEngine:
     seen: set[str] = field(default_factory=set)
     max_payload_bytes: int = 165
+    _lock: Lock = field(default_factory=Lock, init=False, repr=False, compare=False)
+
+    def __post_init__(self) -> None:
+        if isinstance(self.max_payload_bytes, bool) or not isinstance(
+            self.max_payload_bytes, int
+        ):
+            raise TypeError("max_payload_bytes must be an integer")
+        if self.max_payload_bytes < 0:
+            raise ValueError("max_payload_bytes cannot be negative")
 
     def admit(self, envelope: PropagationEnvelope, now: datetime) -> tuple[bool, str]:
-        if not envelope.message_id.strip():
-            return False, "missing-message-id"
+        if not isinstance(envelope, PropagationEnvelope):
+            return False, "invalid-envelope"
         if envelope.expired(now):
             return False, "expired"
         if envelope.hop_limit <= 0:
             return False, "hop-budget-exhausted"
         if len(envelope.payload) > self.max_payload_bytes:
             return False, "payload-too-large"
-        if envelope.message_id in self.seen:
-            return False, "duplicate"
-        self.seen.add(envelope.message_id)
+
+        # Membership and insertion are atomic so concurrent ingress handlers
+        # cannot both admit the same message.
+        with self._lock:
+            if envelope.message_id in self.seen:
+                return False, "duplicate"
+            self.seen.add(envelope.message_id)
         return True, "accepted"
 
     def next_hop(self, envelope: PropagationEnvelope) -> PropagationEnvelope:
+        if not isinstance(envelope, PropagationEnvelope):
+            raise TypeError("envelope must be a PropagationEnvelope")
         if envelope.hop_limit <= 0:
             raise ValueError("hop budget exhausted")
         return PropagationEnvelope(

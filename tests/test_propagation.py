@@ -1,10 +1,18 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+
+import pytest
+
 from notoryx_propagation.engine import PropagationEngine
 from notoryx_propagation.models import PropagationEnvelope
 
-def make(hop_limit=2, message_id="m1"):
+
+def make(hop_limit=2, message_id="m1", payload=b"payload"):
     now = datetime(2026, 1, 1, tzinfo=timezone.utc)
-    return PropagationEnvelope(message_id, "a", "b", b"payload", now, now + timedelta(minutes=5), hop_limit, "unknown")
+    return PropagationEnvelope(
+        message_id, "a", "b", payload, now, now + timedelta(minutes=5), hop_limit, "unknown"
+    )
+
 
 def test_admission_is_bounded_and_deduplicated():
     engine = PropagationEngine()
@@ -13,10 +21,41 @@ def test_admission_is_bounded_and_deduplicated():
     assert engine.admit(make(), now) == (False, "duplicate")
     assert engine.admit(make(message_id="m2"), now) == (True, "accepted")
 
+
 def test_next_hop_decrements_budget():
-    engine = PropagationEngine()
     envelope = make(2)
-    assert engine.next_hop(envelope).hop_limit == 1
+    assert PropagationEngine().next_hop(envelope).hop_limit == 1
+
 
 def test_exhausted_budget_is_rejected():
-    assert PropagationEngine().admit(make(0), make().created_at) == (False, "hop-budget-exhausted")
+    envelope = make(0)
+    assert PropagationEngine().admit(envelope, envelope.created_at) == (
+        False,
+        "hop-budget-exhausted",
+    )
+
+
+def test_expired_and_oversized_envelopes_are_rejected():
+    envelope = make(payload=b"x" * 166)
+    engine = PropagationEngine()
+    assert engine.admit(envelope, envelope.created_at) == (False, "payload-too-large")
+    assert engine.admit(make(message_id="expired"), make().expires_at) == (False, "expired")
+
+
+def test_envelope_rejects_invalid_metadata_and_mixed_timezone_awareness():
+    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    with pytest.raises(ValueError, match="message_id"):
+        PropagationEnvelope("", "a", "b", b"x", now, now + timedelta(seconds=1), 1, "x")
+    with pytest.raises(ValueError, match="compatible timezones"):
+        PropagationEnvelope("m", "a", "b", b"x", now, now.replace(tzinfo=None), 1, "x")
+
+
+def test_concurrent_admission_only_accepts_once():
+    engine = PropagationEngine()
+    envelope = make()
+    with ThreadPoolExecutor(max_workers=12) as pool:
+        results = list(
+            pool.map(lambda _: engine.admit(envelope, envelope.created_at), range(40))
+        )
+    assert results.count((True, "accepted")) == 1
+    assert results.count((False, "duplicate")) == 39

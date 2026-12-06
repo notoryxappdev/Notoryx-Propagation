@@ -42,3 +42,38 @@ def test_retry_policy_rejects_invalid_configuration():
         RetryPolicy(max_attempts=0)
     with pytest.raises(ValueError, match="negative"):
         RetryPolicy(base_delay_seconds=-1)
+
+
+
+def test_retry_is_not_scheduled_after_message_expiry():
+    envelope = make()
+    queue = RetryQueue(RetryPolicy(base_delay_seconds=120))
+    attempt = queue.record(envelope, envelope.created_at, "timeout")
+    assert attempt.next_attempt_at is None
+    assert queue.due(envelope.expires_at) == []
+
+
+def test_expired_message_does_not_receive_another_retry():
+    envelope = make()
+    queue = RetryQueue()
+    attempt = queue.record(envelope, envelope.expires_at, "timeout")
+    assert attempt.next_attempt_at is None
+    assert queue.due(envelope.expires_at) == []
+
+
+def test_retry_attempt_limit_is_enforced():
+    envelope = make()
+    queue = RetryQueue(RetryPolicy(max_attempts=2, base_delay_seconds=1))
+    queue.record(envelope, envelope.created_at, "timeout")
+    queue.record(envelope, envelope.created_at + timedelta(seconds=1), "timeout")
+    with pytest.raises(ValueError, match="maximum delivery attempts"):
+        queue.record(envelope, envelope.created_at + timedelta(seconds=2), "timeout")
+
+
+def test_retry_policy_rejects_non_finite_or_non_numeric_delays():
+    with pytest.raises(ValueError, match="finite"):
+        RetryPolicy(base_delay_seconds=float("inf"))
+    with pytest.raises(ValueError, match="finite"):
+        RetryPolicy(max_delay_seconds=float("nan"))
+    with pytest.raises(TypeError, match="finite number"):
+        RetryPolicy(base_delay_seconds="5")

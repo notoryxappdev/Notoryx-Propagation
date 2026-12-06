@@ -54,6 +54,8 @@ class RetryQueue:
     attempts: dict[str, list[DeliveryAttempt]] = field(default_factory=dict)
     _lock: Lock = field(default_factory=Lock, init=False, repr=False, compare=False)
 
+    _TERMINAL_OUTCOMES = frozenset({"delivered", "failed", "expired"})
+
     def record(self, envelope: PropagationEnvelope, now: datetime, outcome: str) -> DeliveryAttempt:
         if not isinstance(envelope, PropagationEnvelope):
             raise TypeError("envelope must be a PropagationEnvelope")
@@ -72,15 +74,17 @@ class RetryQueue:
             history = self.attempts.setdefault(envelope.message_id, [])
             if history and history[-1].expires_at != envelope.expires_at:
                 raise ValueError("message expiry cannot change between attempts")
-            if history and history[-1].outcome == "delivered":
-                raise ValueError("message has already been delivered")
+            if history and history[-1].outcome in self._TERMINAL_OUTCOMES:
+                raise ValueError(
+                    f"message has already reached terminal outcome: {history[-1].outcome}"
+                )
             if len(history) >= self.policy.max_attempts:
                 raise ValueError("maximum delivery attempts reached")
 
             attempt_number = len(history) + 1
             retry_at = None
             if (
-                outcome != "delivered"
+                outcome not in self._TERMINAL_OUTCOMES
                 and attempt_number < self.policy.max_attempts
                 and not envelope.expired(now)
             ):

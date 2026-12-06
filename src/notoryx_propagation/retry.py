@@ -6,6 +6,10 @@ from threading import Lock
 from .models import PropagationEnvelope
 
 
+def _is_aware(value: datetime) -> bool:
+    return value.tzinfo is not None and value.utcoffset() is not None
+
+
 @dataclass(frozen=True)
 class RetryPolicy:
     max_attempts: int = 3
@@ -57,11 +61,17 @@ class RetryQueue:
             raise ValueError("outcome must be a non-empty string")
         if not isinstance(now, datetime):
             raise TypeError("now must be a datetime value")
-        # Validate timezone compatibility even when this attempt will not retry.
+        # Validate timezone compatibility and chronology before mutating history.
         envelope.expired(now)
+        if _is_aware(now) != _is_aware(envelope.created_at):
+            raise ValueError("now and created_at must use compatible timezones")
+        if now < envelope.created_at:
+            raise ValueError("attempt time cannot precede message creation")
 
         with self._lock:
             history = self.attempts.setdefault(envelope.message_id, [])
+            if history and history[-1].expires_at != envelope.expires_at:
+                raise ValueError("message expiry cannot change between attempts")
             if history and history[-1].outcome == "delivered":
                 raise ValueError("message has already been delivered")
             if len(history) >= self.policy.max_attempts:
@@ -100,12 +110,12 @@ class RetryQueue:
                 latest = history[-1]
                 if latest.next_attempt_at is None:
                     continue
-                if (latest.next_attempt_at.tzinfo is None) != (now.tzinfo is None):
+                if _is_aware(latest.next_attempt_at) != _is_aware(now):
                     raise ValueError(
                         "now and retry timestamps must use compatible timezones"
                     )
                 if latest.expires_at is not None:
-                    if (latest.expires_at.tzinfo is None) != (now.tzinfo is None):
+                    if _is_aware(latest.expires_at) != _is_aware(now):
                         raise ValueError(
                             "now and expiry timestamps must use compatible timezones"
                         )

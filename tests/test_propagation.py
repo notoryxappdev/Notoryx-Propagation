@@ -11,7 +11,7 @@ def test_admission_is_bounded_and_deduplicated():
     now = make().created_at
     assert engine.admit(make(), now) == (True, "accepted")
     assert engine.admit(make(), now) == (False, "duplicate")
-    assert engine.admit(make("invalid"), now) == (True, "accepted")
+    assert engine.admit(make(message_id="m2"), now) == (True, "accepted")
 
 def test_next_hop_decrements_budget():
     engine = PropagationEngine()

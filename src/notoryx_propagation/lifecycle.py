@@ -70,6 +70,14 @@ class ForwardingLifecycle:
         if not isinstance(message_id, str) or not message_id.strip():
             raise ValueError("message_id must be a non-empty string")
 
+    @staticmethod
+    def _validate_reason(reason: str | None) -> None:
+        if reason is not None:
+            if not isinstance(reason, str):
+                raise TypeError("reason must be a string or None")
+            if not reason.strip():
+                raise ValueError("reason must be a non-empty string when provided")
+
     def start(self, message_id: str) -> StateTransition:
         self._validate_message_id(message_id)
         with self._lock:
@@ -91,8 +99,7 @@ class ForwardingLifecycle:
         self._validate_message_id(message_id)
         if not isinstance(target, ForwardingState):
             raise TypeError("target must be a ForwardingState")
-        if reason is not None and not isinstance(reason, str):
-            raise TypeError("reason must be a string or None")
+        self._validate_reason(reason)
 
         with self._lock:
             if message_id not in self._states:

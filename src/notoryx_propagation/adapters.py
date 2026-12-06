@@ -85,5 +85,27 @@ class AdapterRegistry:
         except KeyError as exc:
             raise LookupError(f"no adapter registered for {protocol_name}") from exc
 
+    def send(self, envelope: PropagationEnvelope) -> SendResult:
+        """Dispatch through the explicitly registered adapter for the envelope.
+
+        Policy rejections are returned as unsuccessful results; unknown protocols
+        remain configuration errors and raise LookupError.
+        """
+        if not isinstance(envelope, PropagationEnvelope):
+            raise TypeError("envelope must be a PropagationEnvelope")
+        adapter = self.get(envelope.protocol)
+        capabilities = adapter.capabilities
+        if len(envelope.payload) > capabilities.max_payload_bytes:
+            return SendResult(
+                False,
+                reason=(
+                    f"payload-too-large: {len(envelope.payload)} bytes exceeds "
+                    f"{capabilities.max_payload_bytes}-byte adapter limit"
+                ),
+            )
+        if envelope.destination is None and not capabilities.supports_broadcast:
+            return SendResult(False, reason="broadcast-not-supported")
+        return adapter.send(envelope)
+
     def names(self) -> tuple[str, ...]:
         return tuple(sorted(self._adapters))

@@ -297,3 +297,14 @@ def test_closed_queue_refuses_use(database):
     ):
         with pytest.raises(RuntimeError, match="closed"):
             call()
+
+
+def test_expired_ids_lists_without_removing(queue):
+    queue.record(envelope("b", ttl=timedelta(seconds=30)), NOW, "timeout")
+    queue.record(envelope("a", ttl=timedelta(seconds=20)), NOW, "delivered")
+    queue.record(envelope("keep"), NOW, "timeout")
+    assert queue.expired_ids(at(30)) == ("a", "b")
+    assert queue.count() == 3
+    assert len(queue.history("a")) == 1
+    with pytest.raises(ValueError, match="timezone-aware"):
+        queue.expired_ids(NOW.replace(tzinfo=None))

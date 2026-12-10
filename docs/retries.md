@@ -19,6 +19,7 @@ history survive a restart. It has the same `record`, `history` and `due` calls, 
 - `next_due_at()`: the earliest scheduled retry (in UTC), so a worker can sleep until then.
 - `forget(message_id)`: delete a message's attempts and schedule, for example after
   delivery is acknowledged.
+- `expired_ids(now)`: list expired messages without deleting them.
 - `remove_expired(now)`: delete attempts and schedules of expired messages and return
   their IDs.
 

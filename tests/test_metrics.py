@@ -48,8 +48,17 @@ def test_metrics_rejects_unknown_outcomes():
         metrics.record_delivery("mystery")
 
 
-@pytest.mark.parametrize("outcome", ["", "  ", None, 7, [], {}])
-def test_metrics_rejects_invalid_outcome_types_and_empty_values(outcome):
+@pytest.mark.parametrize("outcome", [None, 7, [], {}])
+def test_metrics_rejects_non_string_outcome_types(outcome):
+    metrics = PropagationMetrics()
+    with pytest.raises(TypeError, match="outcome must be a string"):
+        metrics.record_admission(outcome)
+    with pytest.raises(TypeError, match="outcome must be a string"):
+        metrics.record_delivery(outcome)
+
+
+@pytest.mark.parametrize("outcome", ["", "  "])
+def test_metrics_rejects_blank_outcomes(outcome):
     metrics = PropagationMetrics()
     with pytest.raises(ValueError, match="non-empty string"):
         metrics.record_admission(outcome)

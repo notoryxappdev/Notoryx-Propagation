@@ -43,7 +43,7 @@ def decode_envelope(serialized: str) -> PropagationEnvelope:
     try:
         document = json.loads(serialized, object_pairs_hook=_unique_object)
         if not isinstance(document, dict):
-            raise ValueError("envelope document must be a JSON object")
+            raise ValueError("invalid serialized envelope: document must be a JSON object")
         expected_fields = {
             "schema_version", "message_id", "origin", "destination",
             "payload_b64", "created_at", "expires_at", "hop_limit", "protocol",
@@ -61,8 +61,14 @@ def decode_envelope(serialized: str) -> PropagationEnvelope:
         if not isinstance(payload_text, str):
             raise ValueError("payload_b64 must be a string")
         payload = base64.b64decode(payload_text.encode("ascii"), validate=True)
-        created_at = datetime.fromisoformat(document["created_at"])
-        expires_at = datetime.fromisoformat(document["expires_at"])
+        if base64.b64encode(payload).decode("ascii") != payload_text:
+            raise ValueError("payload_b64 must use canonical Base64 encoding")
+        created_at_text = document["created_at"]
+        expires_at_text = document["expires_at"]
+        if not isinstance(created_at_text, str) or not isinstance(expires_at_text, str):
+            raise ValueError("created_at and expires_at must be strings")
+        created_at = datetime.fromisoformat(created_at_text)
+        expires_at = datetime.fromisoformat(expires_at_text)
         return PropagationEnvelope(
             message_id=document["message_id"],
             origin=document["origin"],
@@ -74,5 +80,5 @@ def decode_envelope(serialized: str) -> PropagationEnvelope:
             protocol=document["protocol"],
         )
     except (KeyError, TypeError, UnicodeEncodeError, UnicodeDecodeError,
-            binascii.Error, json.JSONDecodeError) as exc:
+            binascii.Error, json.JSONDecodeError, RecursionError) as exc:
         raise ValueError(f"invalid serialized envelope: {exc}") from exc

@@ -18,6 +18,18 @@ def test_retry_backoff_is_bounded():
     assert [policy.delay(attempt) for attempt in range(1, 5)] == [5, 8, 8, 8]
 
 
+@pytest.mark.parametrize("attempt", [None, True, False, 1.5, "2"])
+def test_retry_delay_rejects_non_integer_attempt_types(attempt):
+    with pytest.raises(TypeError, match="attempt must be an integer"):
+        RetryPolicy().delay(attempt)
+
+
+@pytest.mark.parametrize("attempt", [0, -1])
+def test_retry_delay_rejects_non_positive_integer_attempts(attempt):
+    with pytest.raises(ValueError, match="positive integer"):
+        RetryPolicy().delay(attempt)
+
+
 def test_queue_records_attempts_and_due_work():
     queue = RetryQueue(RetryPolicy(base_delay_seconds=5))
     now = make().created_at
@@ -46,6 +58,24 @@ def test_terminal_failure_outcomes_do_not_schedule_or_accept_retries(outcome):
     assert queue.due(envelope.created_at + timedelta(hours=1)) == []
     with pytest.raises(ValueError, match=f"terminal outcome: {outcome}"):
         queue.record(envelope, envelope.created_at + timedelta(seconds=1), "timeout")
+
+
+@pytest.mark.parametrize("outcome", [None, 7, [], {}])
+def test_retry_record_rejects_non_string_outcomes(outcome):
+    envelope = make()
+    queue = RetryQueue()
+    with pytest.raises(TypeError, match="outcome must be a string"):
+        queue.record(envelope, envelope.created_at, outcome)
+    assert queue.attempts == {}
+
+
+@pytest.mark.parametrize("outcome", ["", "  "])
+def test_retry_record_rejects_blank_outcomes(outcome):
+    envelope = make()
+    queue = RetryQueue()
+    with pytest.raises(ValueError, match="non-empty string"):
+        queue.record(envelope, envelope.created_at, outcome)
+    assert queue.attempts == {}
 
 
 def test_retry_policy_rejects_invalid_configuration():

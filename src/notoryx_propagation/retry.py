@@ -1,6 +1,6 @@
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from math import isfinite
+from math import isfinite, log2
 from threading import Lock
 
 from .models import PropagationEnvelope
@@ -33,9 +33,24 @@ class RetryPolicy:
                 raise ValueError("retry delays cannot be negative")
 
     def delay(self, attempt: int) -> float:
-        if isinstance(attempt, bool) or not isinstance(attempt, int) or attempt < 1:
+        if isinstance(attempt, bool) or not isinstance(attempt, int):
+            raise TypeError("attempt must be an integer")
+        if attempt < 1:
             raise ValueError("attempt must be a positive integer")
-        return min(self.max_delay_seconds, self.base_delay_seconds * (2 ** (attempt - 1)))
+        if self.max_delay_seconds == 0 or self.base_delay_seconds == 0:
+            return 0.0
+        if self.base_delay_seconds >= self.max_delay_seconds:
+            return float(self.max_delay_seconds)
+        exponent = attempt - 1
+        saturation_exponent = (
+            log2(self.max_delay_seconds) - log2(self.base_delay_seconds)
+        )
+        if exponent >= saturation_exponent:
+            return float(self.max_delay_seconds)
+        return min(
+            float(self.max_delay_seconds),
+            float(self.base_delay_seconds) * (2.0 ** exponent),
+        )
 
 
 @dataclass(frozen=True)
@@ -59,7 +74,9 @@ class RetryQueue:
     def record(self, envelope: PropagationEnvelope, now: datetime, outcome: str) -> DeliveryAttempt:
         if not isinstance(envelope, PropagationEnvelope):
             raise TypeError("envelope must be a PropagationEnvelope")
-        if not isinstance(outcome, str) or not outcome.strip():
+        if not isinstance(outcome, str):
+            raise TypeError("outcome must be a string")
+        if not outcome.strip():
             raise ValueError("outcome must be a non-empty string")
         if not isinstance(now, datetime):
             raise TypeError("now must be a datetime value")
@@ -104,6 +121,15 @@ class RetryQueue:
             )
             history.append(attempt)
             return attempt
+
+    def history(self, message_id: str) -> tuple[DeliveryAttempt, ...]:
+        """Return an immutable snapshot of one message's delivery attempts."""
+        if not isinstance(message_id, str):
+            raise TypeError("message_id must be a string")
+        if not message_id.strip():
+            raise ValueError("message_id must be a non-empty string")
+        with self._lock:
+            return tuple(self.attempts.get(message_id, ()))
 
     def due(self, now: datetime) -> list[str]:
         if not isinstance(now, datetime):

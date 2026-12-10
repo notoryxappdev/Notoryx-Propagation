@@ -24,7 +24,9 @@ class PropagationEngine:
             raise ValueError("max_payload_bytes cannot be negative")
         if not isinstance(self.seen, set):
             raise TypeError("seen must be a set of message IDs")
-        if any(not isinstance(item, str) or not item.strip() for item in self.seen):
+        if any(not isinstance(item, str) for item in self.seen):
+            raise TypeError("seen must contain only string message IDs")
+        if any(not item.strip() for item in self.seen):
             raise ValueError("seen must contain only non-empty string message IDs")
         if self.seen_store is not None and not isinstance(
             self.seen_store, SQLiteSeenStore

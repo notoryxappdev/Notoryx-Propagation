@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from threading import RLock
 from typing import Protocol, runtime_checkable
 
 from .models import PropagationEnvelope
@@ -68,10 +69,13 @@ class AdapterRegistry:
 
     def __init__(self) -> None:
         self._adapters: dict[str, TransportAdapter] = {}
+        self._lock = RLock()
 
     def register(self, adapter: TransportAdapter) -> None:
         name = getattr(adapter, "protocol_name", None)
-        if not isinstance(name, str) or not name.strip():
+        if not isinstance(name, str):
+            raise TypeError("adapter protocol_name must be a string")
+        if not name.strip():
             raise ValueError("adapter protocol_name must be a non-empty string")
         capabilities = getattr(adapter, "capabilities", None)
         if not isinstance(capabilities, AdapterCapabilities):
@@ -79,17 +83,22 @@ class AdapterRegistry:
         if not callable(getattr(adapter, "send", None)):
             raise TypeError("adapter must implement send(envelope)")
         key = name.strip().lower()
-        if key in self._adapters:
-            raise ValueError(f"adapter already registered: {key}")
-        self._adapters[key] = adapter
+        with self._lock:
+            if key in self._adapters:
+                raise ValueError(f"adapter already registered: {key}")
+            self._adapters[key] = adapter
 
     def get(self, protocol_name: str) -> TransportAdapter:
-        if not isinstance(protocol_name, str) or not protocol_name.strip():
+        if not isinstance(protocol_name, str):
+            raise TypeError("protocol_name must be a string")
+        if not protocol_name.strip():
             raise ValueError("protocol_name must be a non-empty string")
-        try:
-            return self._adapters[protocol_name.strip().lower()]
-        except KeyError as exc:
-            raise LookupError(f"no adapter registered for {protocol_name}") from exc
+        key = protocol_name.strip().lower()
+        with self._lock:
+            try:
+                return self._adapters[key]
+            except KeyError as exc:
+                raise LookupError(f"no adapter registered for {protocol_name}") from exc
 
     def send(self, envelope: PropagationEnvelope) -> SendResult:
         """Dispatch through the explicitly registered adapter for the envelope.
@@ -101,6 +110,8 @@ class AdapterRegistry:
             raise TypeError("envelope must be a PropagationEnvelope")
         adapter = self.get(envelope.protocol)
         capabilities = adapter.capabilities
+        if not isinstance(capabilities, AdapterCapabilities):
+            raise TypeError("adapter capabilities must be AdapterCapabilities")
         if len(envelope.payload) > capabilities.max_payload_bytes:
             return SendResult(
                 False,
@@ -111,7 +122,11 @@ class AdapterRegistry:
             )
         if envelope.destination is None and not capabilities.supports_broadcast:
             return SendResult(False, reason="broadcast-not-supported")
-        return adapter.send(envelope)
+        result = adapter.send(envelope)
+        if not isinstance(result, SendResult):
+            raise TypeError("adapter send() must return a SendResult")
+        return result
 
     def names(self) -> tuple[str, ...]:
-        return tuple(sorted(self._adapters))
+        with self._lock:
+            return tuple(sorted(self._adapters))

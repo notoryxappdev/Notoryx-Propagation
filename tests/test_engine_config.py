@@ -10,8 +10,14 @@ def test_engine_rejects_non_set_seen_collection():
         PropagationEngine(seen=[])
 
 
-@pytest.mark.parametrize("seen", [{"", "valid"}, {"   "}, {1}])
-def test_engine_rejects_invalid_initial_seen_ids(seen):
+@pytest.mark.parametrize("seen", [{1}, {None}, {b"message"}])
+def test_engine_rejects_non_string_initial_seen_ids(seen):
+    with pytest.raises(TypeError, match="only string message IDs"):
+        PropagationEngine(seen=seen)
+
+
+@pytest.mark.parametrize("seen", [{"", "valid"}, {"   "}])
+def test_engine_rejects_blank_initial_seen_ids(seen):
     with pytest.raises(ValueError, match="non-empty string"):
         PropagationEngine(seen=seen)
 

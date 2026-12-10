@@ -35,7 +35,9 @@ class SQLiteSeenStore:
 
     @staticmethod
     def _validate_message_id(message_id: str) -> None:
-        if not isinstance(message_id, str) or not message_id.strip():
+        if not isinstance(message_id, str):
+            raise TypeError("message_id must be a string")
+        if not message_id.strip():
             raise ValueError("message_id must be a non-empty string")
 
     def claim(self, message_id: str) -> bool:

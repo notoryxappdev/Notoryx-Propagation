@@ -19,3 +19,13 @@ This repository does not implement a radio protocol or claim interoperability wi
 ## Safety principles
 
 Forwarding is explicit, bounded, and observable. Unknown protocol semantics remain opaque. A successful admission means only that local propagation policy accepted the envelope.
+
+## Recovery status
+
+This repository was restored on 2026-12-09 after the original host account was lost.
+
+- Git history is intact up to pull request 16.
+- The latest commit restores the `v0.1.0-alpha.1` source (191 tests). The individual commits between pull request 16 and alpha.1 were not recoverable, so that work arrives as one commit.
+- Later work (persistent message spool, forwarding journal, persistent retry scheduling, expiry maintenance, delivery candidate selection) was not recovered and is being rebuilt.
+
+Nothing here has been tested on radio hardware.

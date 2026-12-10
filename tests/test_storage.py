@@ -3,8 +3,17 @@ import pytest
 from notoryx_propagation.storage import SQLiteSeenStore
 
 
-@pytest.mark.parametrize("message_id", ["", "  ", None, 7, [], {}])
-def test_claim_and_contains_reject_invalid_message_ids(tmp_path, message_id):
+@pytest.mark.parametrize("message_id", [None, 7, [], {}])
+def test_claim_and_contains_reject_non_string_message_ids(tmp_path, message_id):
+    with SQLiteSeenStore(tmp_path / "seen.sqlite3") as store:
+        with pytest.raises(TypeError, match="message_id must be a string"):
+            store.claim(message_id)
+        with pytest.raises(TypeError, match="message_id must be a string"):
+            store.contains(message_id)
+
+
+@pytest.mark.parametrize("message_id", ["", "  "])
+def test_claim_and_contains_reject_blank_message_ids(tmp_path, message_id):
     with SQLiteSeenStore(tmp_path / "seen.sqlite3") as store:
         with pytest.raises(ValueError, match="non-empty string"):
             store.claim(message_id)

@@ -71,3 +71,19 @@ def test_send_result_rejects_non_string_optional_fields(kwargs, message):
 def test_send_result_rejects_non_boolean_acceptance():
     with pytest.raises(TypeError, match="accepted must be a boolean"):
         SendResult(1)
+
+
+@pytest.mark.parametrize("protocol_name", [None, 7, [], {}])
+def test_registry_rejects_non_string_protocol_names(protocol_name):
+    class InvalidNameAdapter(FakeAdapter):
+        pass
+
+    InvalidNameAdapter.protocol_name = protocol_name
+    with pytest.raises(TypeError, match="protocol_name must be a string"):
+        AdapterRegistry().register(InvalidNameAdapter())
+
+
+@pytest.mark.parametrize("protocol_name", [None, 7, [], {}])
+def test_registry_lookup_rejects_non_string_protocol_names(protocol_name):
+    with pytest.raises(TypeError, match="protocol_name must be a string"):
+        AdapterRegistry().get(protocol_name)

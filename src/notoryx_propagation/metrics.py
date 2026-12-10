@@ -5,15 +5,15 @@ from threading import Lock
 class PropagationMetrics:
     """Thread-safe, dependency-free counters for propagation outcomes."""
 
-    _ADMISSION_OUTCOMES = {
+    _ADMISSION_OUTCOMES = frozenset({
         "accepted",
         "invalid-envelope",
         "expired",
         "hop-budget-exhausted",
         "payload-too-large",
         "duplicate",
-    }
-    _DELIVERY_OUTCOMES = {"delivered", "retry", "failed", "expired"}
+    })
+    _DELIVERY_OUTCOMES = frozenset({"delivered", "retry", "failed", "expired"})
 
     def __init__(self) -> None:
         self._lock = Lock()
@@ -22,7 +22,9 @@ class PropagationMetrics:
 
     @staticmethod
     def _validate_outcome(outcome: str) -> None:
-        if not isinstance(outcome, str) or not outcome.strip():
+        if not isinstance(outcome, str):
+            raise TypeError("outcome must be a string")
+        if not outcome.strip():
             raise ValueError("outcome must be a non-empty string")
 
     def record_admission(self, outcome: str) -> None:

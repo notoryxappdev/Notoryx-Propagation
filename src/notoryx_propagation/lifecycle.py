@@ -22,6 +22,21 @@ class StateTransition:
     current: ForwardingState
     reason: str | None = None
 
+    def __post_init__(self) -> None:
+        if not isinstance(self.message_id, str):
+            raise TypeError("message_id must be a string")
+        if not self.message_id.strip():
+            raise ValueError("message_id must be a non-empty string")
+        if not isinstance(self.previous, ForwardingState):
+            raise TypeError("previous must be a ForwardingState")
+        if not isinstance(self.current, ForwardingState):
+            raise TypeError("current must be a ForwardingState")
+        if self.reason is not None:
+            if not isinstance(self.reason, str):
+                raise TypeError("reason must be a string or None")
+            if not self.reason.strip():
+                raise ValueError("reason must be a non-empty string when provided")
+
 
 _ALLOWED_TRANSITIONS = {
     ForwardingState.RECEIVED: {
@@ -67,7 +82,9 @@ class ForwardingLifecycle:
 
     @staticmethod
     def _validate_message_id(message_id: str) -> None:
-        if not isinstance(message_id, str) or not message_id.strip():
+        if not isinstance(message_id, str):
+            raise TypeError("message_id must be a string")
+        if not message_id.strip():
             raise ValueError("message_id must be a non-empty string")
 
     @staticmethod
@@ -115,10 +132,13 @@ class ForwardingLifecycle:
             return transition
 
     def state(self, message_id: str) -> ForwardingState | None:
+        self._validate_message_id(message_id)
         with self._lock:
             return self._states.get(message_id)
 
     def history(self, message_id: str | None = None) -> tuple[StateTransition, ...]:
+        if message_id is not None:
+            self._validate_message_id(message_id)
         with self._lock:
             if message_id is None:
                 return tuple(self._history)

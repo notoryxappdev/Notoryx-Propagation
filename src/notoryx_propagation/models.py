@@ -20,12 +20,15 @@ class PropagationEnvelope:
     def __post_init__(self) -> None:
         for name in ("message_id", "origin", "protocol"):
             value = getattr(self, name)
-            if not isinstance(value, str) or not value.strip():
+            if not isinstance(value, str):
+                raise TypeError(f"{name} must be a string")
+            if not value.strip():
                 raise ValueError(f"{name} must be a non-empty string")
-        if self.destination is not None and (
-            not isinstance(self.destination, str) or not self.destination.strip()
-        ):
-            raise ValueError("destination must be None or a non-empty string")
+        if self.destination is not None:
+            if not isinstance(self.destination, str):
+                raise TypeError("destination must be a string or None")
+            if not self.destination.strip():
+                raise ValueError("destination must be None or a non-empty string")
         if not isinstance(self.payload, bytes):
             raise TypeError("payload must be bytes")
         if not isinstance(self.created_at, datetime) or not isinstance(

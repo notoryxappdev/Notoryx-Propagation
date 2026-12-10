@@ -1,3 +1,4 @@
+from .delivery_selection import DeliveryCandidate, DeliverySelector, SelectionResult
 from .engine import PropagationEngine
 from .journal import SQLiteForwardingJournal
 from .lifecycle import ForwardingLifecycle, ForwardingState, StateTransition

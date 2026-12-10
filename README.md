@@ -26,7 +26,7 @@ This repository was restored on 2026-12-09 after the original host account was l
 
 - Git history is intact up to pull request 16.
 - The latest commit restores the `v0.1.0-alpha.1` source (191 tests). The individual commits between pull request 16 and alpha.1 were not recoverable, so that work arrives as one commit.
-- Rebuilt: persistent message spool (`SQLiteMessageSpool`, see `docs/spool.md`).
-- Not recovered, still being rebuilt: forwarding journal, persistent retry scheduling, expiry maintenance, delivery candidate selection.
+- Rebuilt: persistent message spool (`docs/spool.md`), forwarding journal (`docs/lifecycle.md`), persistent retry scheduling (`docs/retries.md`) and expiry maintenance (`docs/maintenance.md`).
+- Not recovered, still being rebuilt: delivery candidate selection.
 
 Nothing here has been tested on radio hardware.

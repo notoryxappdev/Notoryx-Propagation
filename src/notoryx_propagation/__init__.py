@@ -2,5 +2,6 @@ from .engine import PropagationEngine
 from .lifecycle import ForwardingLifecycle, ForwardingState, StateTransition
 from .metrics import PropagationMetrics
 from .models import PropagationEnvelope
+from .persistent_retry import SQLiteRetryQueue
 from .retry import DeliveryAttempt, RetryPolicy, RetryQueue
 from .storage import SQLiteSeenStore

@@ -13,12 +13,14 @@ SKIP_FINAL = "final"
 SKIP_UNTRACKED = "untracked"
 SKIP_RETRY_NOT_DUE = "retry_not_due"
 SKIP_RETRIES_EXHAUSTED = "retries_exhausted"
+SKIP_CLAIMED = "claimed"
 
 SKIP_REASONS = (
     SKIP_NOT_READY,
     SKIP_IN_FLIGHT,
     SKIP_FINAL,
     SKIP_UNTRACKED,
+    SKIP_CLAIMED,
     SKIP_RETRY_NOT_DUE,
     SKIP_RETRIES_EXHAUSTED,
 )
@@ -58,6 +60,13 @@ class StateSource(Protocol):
     def state(self, message_id: str) -> ForwardingState | None: ...
 
 
+@runtime_checkable
+class ClaimSource(Protocol):
+    """Unexpired delivery claims (the SQLite delivery claims store)."""
+
+    def holder(self, message_id: str, now: datetime) -> object | None: ...
+
+
 @dataclass(frozen=True)
 class DeliveryCandidate:
     """A message that may be handed to a transport now."""
@@ -93,12 +102,14 @@ class DeliverySelector:
       RETRY_WAIT. RECEIVED and VALIDATED messages are not ready yet,
       FORWARDING ones are already in flight, final ones are done, and messages
       the state source has never seen are skipped as untracked;
+    - no worker holds an unexpired claim on it (if a claim source is given);
     - the retry schedule (if given) has no attempts for it yet, or its next
       retry is due. A message with attempts but no retry scheduled (terminal
       outcome or attempts used up) is skipped.
 
-    Candidates keep spool order. Selection only reads: it does not claim
-    messages, so two workers can pick the same one. Claims come separately.
+    Candidates keep spool order. Selection only reads: skipping claimed
+    messages narrows the race, but a worker must still claim each candidate
+    (for example with SQLiteDeliveryClaims.claim_many) before sending.
     """
 
     def __init__(
@@ -106,6 +117,7 @@ class DeliverySelector:
         spool: PendingSource,
         retries: RetrySchedule | None = None,
         states: StateSource | None = None,
+        claims: ClaimSource | None = None,
     ) -> None:
         if not isinstance(spool, PendingSource):
             raise TypeError("spool must provide pending(now)")
@@ -113,9 +125,12 @@ class DeliverySelector:
             raise TypeError("retries must provide history(message_id) and due(now)")
         if states is not None and not isinstance(states, StateSource):
             raise TypeError("states must provide state(message_id)")
+        if claims is not None and not isinstance(claims, ClaimSource):
+            raise TypeError("claims must provide holder(message_id, now)")
         self._spool = spool
         self._retries = retries
         self._states = states
+        self._claims = claims
 
     def select(self, now: datetime, limit: int | None = None) -> SelectionResult:
         if not isinstance(now, datetime):
@@ -143,6 +158,10 @@ class DeliverySelector:
                 if reason is not None:
                     skipped[reason].append(message_id)
                     continue
+
+            if self._claims is not None and self._claims.holder(message_id, now) is not None:
+                skipped[SKIP_CLAIMED].append(message_id)
+                continue
 
             attempt = 1
             if self._retries is not None:

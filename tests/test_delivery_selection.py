@@ -225,3 +225,24 @@ def test_input_validation(node):
         selector.select(NOW, limit=0)
     with pytest.raises(TypeError):
         selector.select(NOW, limit=True)
+
+
+def test_claimed_messages_are_skipped_until_lease_runs_out(node, tmp_path):
+    from notoryx_propagation import SQLiteDeliveryClaims
+
+    spool, retries, journal = node
+    add(node, "held", S.QUEUED)
+    add(node, "free", S.QUEUED)
+    with SQLiteDeliveryClaims(tmp_path / "node.sqlite3") as claims:
+        claims.claim("held", "other-worker", NOW, timedelta(seconds=30))
+        selector = DeliverySelector(spool, retries, journal, claims=claims)
+        result = selector.select(at(10))
+        assert result.message_ids == ("free",)
+        assert result.skipped == {"claimed": ("held",)}
+        assert selector.select(at(30)).message_ids == ("held", "free")
+
+
+def test_claims_source_is_validated(node):
+    spool, _, _ = node
+    with pytest.raises(TypeError, match="holder"):
+        DeliverySelector(spool, claims=object())

@@ -151,6 +151,21 @@ class SQLiteMessageSpool:
             self._connection.commit()
             return cursor.rowcount == 1
 
+    def expired_ids(self, now: datetime) -> tuple[str, ...]:
+        """Return IDs of expired envelopes in spool order, without removing them."""
+        now_us = _utc_microseconds(now, "now")
+        with self._lock:
+            self._ensure_open()
+            rows = self._connection.execute(
+                """
+                SELECT message_id FROM spooled_messages
+                WHERE expires_at_us <= ?
+                ORDER BY sequence
+                """,
+                (now_us,),
+            ).fetchall()
+        return tuple(row[0] for row in rows)
+
     def remove_expired(self, now: datetime) -> tuple[str, ...]:
         """Atomically remove expired envelopes and return their message IDs."""
         now_us = _utc_microseconds(now, "now")

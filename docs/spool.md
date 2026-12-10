@@ -29,6 +29,8 @@ with SQLiteMessageSpool("spool.sqlite3") as spool:
   after a restart.
 - Envelopes are stored in the versioned JSON format from `serialization.py`. A row
   that no longer decodes raises `ValueError` rather than being skipped.
+- `expired_ids(now)` lists expired envelopes without removing them, so a caller
+  can record the expiry elsewhere before deleting.
 - `remove_expired` deletes and reports in one statement (`DELETE ... RETURNING`,
   SQLite 3.35 or newer), so another handle on the same file cannot slip a row
   between the two.

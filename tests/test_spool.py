@@ -213,3 +213,19 @@ def test_two_handles_share_one_database(tmp_path):
         assert second.put(envelope()) is False
         assert second.acknowledge("m1") is True
         assert first.contains("m1") is False
+
+
+def test_expired_ids_lists_without_removing(spool):
+    spool.put(envelope("b", ttl=timedelta(seconds=10)))
+    spool.put(envelope("keep", ttl=timedelta(hours=1)))
+    spool.put(envelope("a", ttl=timedelta(seconds=20)))
+    cutoff = NOW + timedelta(seconds=20)
+    assert spool.expired_ids(cutoff) == ("b", "a")
+    assert spool.count() == 3
+    assert spool.remove_expired(cutoff) == ("b", "a")
+    assert spool.expired_ids(cutoff) == ()
+
+
+def test_expired_ids_rejects_naive_now(spool):
+    with pytest.raises(ValueError, match="timezone-aware"):
+        spool.expired_ids(NOW.replace(tzinfo=None))

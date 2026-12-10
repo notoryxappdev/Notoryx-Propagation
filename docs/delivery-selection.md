@@ -21,10 +21,11 @@ A message is a candidate when it is in the spool and not expired, and:
 | Check | Candidate | Skipped as |
 | --- | --- | --- |
 | Forwarding state | `queued` or `retry_wait` | `not_ready` (`received`, `validated`), `in_flight` (`forwarding`), `final` (`delivered`, `expired`, `rejected`, `failed`), `untracked` (never started) |
+| Claims | nobody holds an unexpired claim | `claimed` |
 | Retry schedule | no attempts yet, or next retry is due | `retry_not_due`, `retries_exhausted` (terminal outcome or attempts used up) |
 
-The state and retry checks are each optional: leave out `states` or `retries` to skip
-that check. `candidate.attempt` is the number the next attempt will have (1 for a first
+The state, claim and retry checks are each optional: leave out `states`, `claims` or
+`retries` to skip that check. `candidate.attempt` is the number the next attempt will have (1 for a first
 attempt).
 
 Candidates keep spool order (oldest first). `limit` caps the number of candidates;
@@ -34,10 +35,11 @@ the spool, which is fine for alpha-sized queues.
 ## Works with
 
 The spool needs `pending(now)`, the retry schedule `history(message_id)` and `due(now)`,
-and the state source `state(message_id)`. The SQLite spool, retry queue and journal fit,
+the state source `state(message_id)`, and the claim source `holder(message_id, now)`. The SQLite spool, retry queue and journal fit,
 and so do the in-memory `RetryQueue` and `ForwardingLifecycle`.
 
-## Not covered here
+## Claims
 
-Selection does not reserve a message, so two workers can pick the same one at the same
-time. Transactional claims with expiring leases are the next planned step.
+Selection does not reserve a message. Skipping claimed messages narrows the race, but
+two workers can still pick the same unclaimed message at the same moment, so claim each
+candidate before sending. See `docs/claims.md`.

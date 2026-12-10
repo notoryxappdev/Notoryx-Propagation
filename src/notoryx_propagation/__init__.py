@@ -4,3 +4,4 @@ from .metrics import PropagationMetrics
 from .models import PropagationEnvelope
 from .retry import DeliveryAttempt, RetryPolicy, RetryQueue
 from .storage import SQLiteSeenStore
+from .spool import SQLiteMessageSpool

@@ -1,4 +1,6 @@
+from .adapters import AdapterCapabilities, AdapterRegistry, SendResult, TransportAdapter
 from .claims import ClaimLostError, DeliveryClaim, SQLiteDeliveryClaims
+from .delivery import DeliveryOutcome, DeliveryRunReport, DurableDeliveryEngine
 from .delivery_selection import DeliveryCandidate, DeliverySelector, SelectionResult
 from .engine import PropagationEngine
 from .journal import SQLiteForwardingJournal
